@@ -32,7 +32,12 @@ class SakhiSetuDB:
         self._lock = threading.RLock()
         self._firestore = None
         self._mode = "local_json"
-        self._json_path = Path(os.getenv("LOCAL_DB_PATH", "backend/data/sakhisetu_db.json"))
+        default_path = (
+            "/tmp/sakhisetu_data.json"
+            if os.getenv("VERCEL")
+            else "backend/data/sakhisetu_db.json"
+        )
+        self._json_path = Path(os.getenv("LOCAL_DB_PATH", default_path))
         self._state: Dict[str, Any] = {}
         self._init_backend()
 
@@ -75,11 +80,19 @@ class SakhiSetuDB:
             self._save_json()
 
     def _save_json(self) -> None:
-        self._json_path.parent.mkdir(parents=True, exist_ok=True)
-        self._json_path.write_text(
-            json.dumps(self._state, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        payload = json.dumps(self._state, indent=2, ensure_ascii=False)
+        try:
+            self._json_path.parent.mkdir(parents=True, exist_ok=True)
+            self._json_path.write_text(payload, encoding="utf-8")
+        except OSError:
+            fallback = Path("/tmp/sakhisetu_data.json")
+            if self._json_path != fallback:
+                self._json_path = fallback
+                try:
+                    self._json_path.parent.mkdir(parents=True, exist_ok=True)
+                    self._json_path.write_text(payload, encoding="utf-8")
+                except OSError:
+                    pass
 
     def _ensure_firestore_seeded(self) -> None:
         assert self._firestore is not None
